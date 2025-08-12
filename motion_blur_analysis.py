@@ -8,7 +8,7 @@ import matplotlib.pyplot as plt
 
 # 2. Figure out how to actually plot pixelated light patterns with different shifts in image i.e. how much shift is needed between frames. Generate frames showing RSO moving.
 
-def create_light_pattern(kernelSize, subPixelResolution, subPixelsToMove):
+def create_light_pattern_old(kernelSize, subPixelResolution, subPixelsToMove):
     subPixelsToZap = max(abs(subPixelsToMove), 1)
     subPixelGridSize = kernelSize * subPixelResolution
 
@@ -27,6 +27,35 @@ def create_light_pattern(kernelSize, subPixelResolution, subPixelsToMove):
 
     return subPixelGrid
 
+def create_light_pattern(kernelSize, subPixelResolution, subPixelsToMove):
+    subPixelsToZap = max(abs(subPixelsToMove[0]), 1)
+    subPixelsToZapY = max(abs(subPixelsToMove[1]), 1)
+
+    horizontalPixels = int(np.ceil(kernelSize + (subPixelsToZap-1) / subPixelResolution))
+    verticalPixels = int(np.ceil(kernelSize + (subPixelsToZapY - 1) / subPixelResolution))
+    subPixelGrid = np.zeros((verticalPixels * subPixelResolution, horizontalPixels * subPixelResolution))
+
+    subPixelGridSize = kernelSize * subPixelResolution
+    ax = np.arange(-subPixelGridSize // 2 + 1., subPixelGridSize // 2 + 1.)
+    xx, yy = np.meshgrid(ax, ax)
+    sigma = .75 * subPixelResolution
+    kernel = np.exp(-(xx ** 2 + yy ** 2) / (2. * sigma ** 2))
+    kernel /= np.sum(kernel)
+
+    kernel /= subPixelsToZap
+    step = subPixelsToZap / subPixelsToZapY
+    totAcc = 0
+    j = 0
+    rowLen = round(step)
+    for i in range(subPixelsToZap):
+        subPixelGrid[j:subPixelGridSize + j, i:subPixelGridSize + i] += kernel
+        if i + 1 - totAcc == rowLen:
+            totAcc += rowLen
+            j += 1
+            rowLen = round((j + 1) * step - totAcc)
+
+    return subPixelGrid
+
 
 def sample_light_pattern(shift, subPixelGrid, subPixelResolution):
     frontZerosBlock = np.zeros((subPixelGrid.shape[0], shift))
@@ -42,7 +71,7 @@ def sample_light_pattern(shift, subPixelGrid, subPixelResolution):
 def main():
     kernelSize = 7 # must be odd
     subPixelResolution = 101 # must be odd
-    subPixelsToMove = -1*(101*3+10)
+    subPixelsToMove = np.array([101*1+15, 0])
 
     subPixelGrid = create_light_pattern(kernelSize, subPixelResolution, subPixelsToMove)
 
@@ -54,14 +83,18 @@ def main():
     # plt.plot(subPixelGrid[subPixelGridSize//2, :])
     # plt.show()
 
-    nFrames = 8
+    nFrames = 14
     initialSubpixelPosition = 4560
+    subPixelsToMove = subPixelsToMove[0]
     for i in range(nFrames):
         frame = np.zeros((kernelSize, 160))
         currentSubpixelPosition = initialSubpixelPosition + subPixelsToMove * i
         pixelShift = currentSubpixelPosition // subPixelResolution
         pixelGridShift = currentSubpixelPosition % subPixelResolution
         downsampled = sample_light_pattern(pixelGridShift, subPixelGrid, subPixelResolution)
+
+        print(np.sum(downsampled))
+
         frame[:downsampled.shape[0], pixelShift:downsampled.shape[1]+pixelShift] = downsampled
 
         frameToSave = np.round((frame / 2.7736874138787217e-05) * 255).astype('uint8')
