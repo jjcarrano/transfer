@@ -8,25 +8,6 @@ import matplotlib.pyplot as plt
 
 # 2. Figure out how to actually plot pixelated light patterns with different shifts in image i.e. how much shift is needed between frames. Generate frames showing RSO moving.
 
-def create_light_pattern_old(kernelSize, subPixelResolution, subPixelsToMove):
-    subPixelsToZap = max(abs(subPixelsToMove), 1)
-    subPixelGridSize = kernelSize * subPixelResolution
-
-    horizontalPixels = int(np.ceil(kernelSize + (subPixelsToZap-1) / subPixelResolution))
-    subPixelGrid = np.zeros((kernelSize * subPixelResolution, horizontalPixels * subPixelResolution))
-
-    ax = np.arange(-subPixelGridSize // 2 + 1., subPixelGridSize // 2 + 1.)
-    xx, yy = np.meshgrid(ax, ax)
-    sigma = .75 * subPixelResolution
-    kernel = np.exp(-(xx ** 2 + yy ** 2) / (2. * sigma ** 2))
-    kernel = kernel / np.sum(kernel)
-
-    kernel /= subPixelsToZap
-    for i in range(subPixelsToZap):
-        subPixelGrid[:, i:subPixelGridSize + i] += kernel
-
-    return subPixelGrid
-
 def create_light_pattern(kernelSize, subPixelResolution, subPixelsToMove):
     subPixelsToZap = max(abs(subPixelsToMove[0]), 1)
     subPixelsToZapY = max(abs(subPixelsToMove[1]), 1)
@@ -58,9 +39,14 @@ def create_light_pattern(kernelSize, subPixelResolution, subPixelsToMove):
 
 
 def sample_light_pattern(shift, subPixelGrid, subPixelResolution):
-    frontZerosBlock = np.zeros((subPixelGrid.shape[0], shift))
-    backZerosBlock = np.zeros((subPixelGrid.shape[0], subPixelResolution - shift))
+    frontZerosBlock = np.zeros((subPixelGrid.shape[0], shift[0]))
+    backZerosBlock = np.zeros((subPixelGrid.shape[0], subPixelResolution - shift[0]))
     padded = np.hstack((frontZerosBlock, subPixelGrid, backZerosBlock))
+
+    topZerosBlock = np.zeros((shift[1], padded.shape[1]))
+    bottomZerosBlock = np.zeros((subPixelResolution - shift[1], padded.shape[1]))
+    padded = np.vstack((topZerosBlock, padded, bottomZerosBlock))
+
     horizontalPixels = padded.shape[1] // 101
     verticalPixels = padded.shape[0] // 101
     reshaped = padded.reshape(verticalPixels, subPixelResolution, horizontalPixels, subPixelResolution)
@@ -71,23 +57,22 @@ def sample_light_pattern(shift, subPixelGrid, subPixelResolution):
 def main():
     kernelSize = 7 # must be odd
     subPixelResolution = 101 # must be odd
-    subPixelsToMove = np.array([101*1+15, 0])
+    subPixelsToMove = np.array([101*1+39, 101*1+19]) # y cannot be greater than x
 
     subPixelGrid = create_light_pattern(kernelSize, subPixelResolution, subPixelsToMove)
 
-    # plt.figure(1)
-    # plt.imshow(subPixelGrid, cmap='viridis', interpolation='nearest', vmin=0 , vmax=2.7736874138787217e-05)
-    # plt.show()
+    plt.figure(1)
+    plt.imshow(subPixelGrid, cmap='viridis', interpolation='nearest', vmin=0 , vmax=2.7736874138787217e-05)
+    plt.show()
 
     # plt.figure(2)
     # plt.plot(subPixelGrid[subPixelGridSize//2, :])
     # plt.show()
 
     nFrames = 14
-    initialSubpixelPosition = 4560
-    subPixelsToMove = subPixelsToMove[0]
+    initialSubpixelPosition = np.array([1000, 500])
     for i in range(nFrames):
-        frame = np.zeros((kernelSize, 160))
+        frame = np.zeros((80, 80))
         currentSubpixelPosition = initialSubpixelPosition + subPixelsToMove * i
         pixelShift = currentSubpixelPosition // subPixelResolution
         pixelGridShift = currentSubpixelPosition % subPixelResolution
@@ -95,7 +80,7 @@ def main():
 
         print(np.sum(downsampled))
 
-        frame[:downsampled.shape[0], pixelShift:downsampled.shape[1]+pixelShift] = downsampled
+        frame[pixelShift[1]:downsampled.shape[0]+pixelShift[1], pixelShift[0]:downsampled.shape[1]+pixelShift[0]] = downsampled
 
         frameToSave = np.round((frame / 2.7736874138787217e-05) * 255).astype('uint8')
         scale = 10
